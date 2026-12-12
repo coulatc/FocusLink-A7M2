@@ -1,0 +1,32 @@
+const {JSDOM}=require('jsdom'),fs=require('fs'),assert=require('assert')
+const read=f=>fs.readFileSync('src/main/assets/'+f,'utf8')
+const {window:w}=new JSDOM(read('index.html'),{runScripts:'outside-only',pretendToBeVisual:true})
+let calls=[]
+w.Device={cameraWifi:()=>false,automatic:()=>true,saved:()=>'DIRECT-demo:ILCE-7M2',
+  join(...args){calls.push(args)},stop(){},volume(){},fullscreen(){}}
+w.eval(read('vue.js'));w.eval(read('remote.js')+';'+read('photos.js')+';'+read('app.js'))
+assert.equal(calls.length,0)
+w.receive('nfc',[])
+w.receive('nfc',[])
+assert.deepEqual(calls,[['DIRECT-demo:ILCE-7M2','','remote',false]])
+w.receive('ready',[0,'remote'])
+w.receive('nfc',[])
+assert.equal(calls.length,1)
+w.receive('fail',['test'])
+w.receive('joining',[])
+w.receive('status',['正在连接相机热点…'])
+w.receive('nfc',[])
+assert.equal(calls.length,1)
+w.receive('ready',[0,'remote',true])
+w.receive('controls',[['actTakePicture'],[],{},'','',null])
+w.receive('newOption',['FNumber',{now:'2.8',values:['2.8','4'],enabled:true}])
+w.receive('metadata',[['getEvent'],'remote',''])
+w.Vue.nextTick(()=>{
+  assert(!w.document.querySelector('.shutter').disabled)
+  assert(w.document.querySelector('.quick').textContent.includes('F2.8'))
+  assert(!w.document.querySelector('.wait'))
+  console.log('PASS: native NFC startup, no duplicate request, preview before incremental controls')
+  w.close()
+}).catch(e=>{console.error(e);process.exit(1)})
+console.log('PASS: normal launch idle, NFC connects once, duplicate ignored while connecting or connected')
+

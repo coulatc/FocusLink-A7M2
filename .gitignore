@@ -1,0 +1,11 @@
+.build/
+*.apk
+*.zip
+node_modules/
+*.p12
+*.jks
+*.keystore
+*.idsig
+.env
+local.properties
+/FocusLink-*.png
