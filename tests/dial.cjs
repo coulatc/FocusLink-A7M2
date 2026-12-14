@@ -25,26 +25,26 @@ console.log('PASS: EV drag, tap ISO, read-only aperture, battery')
 
 
 u.expand(false)
-const touch=x=>({clientX:x,button:0,pointerId:3,currentTarget:{setPointerCapture(){},getBoundingClientRect(){return {left:0,width:200}}}})
 for(const scale of [3,2]){
   u.ev=[0,9,-9,scale===3?1:2]
-  u.evStart(touch(100))
-  for(let i=-9;i<=9;i++){
-    u.evMove(touch(100+i*10))
-    assert.equal(u.evPreview,i)
-  }
-  for(const sign of [-1,1]){
-    u.evMove(touch(100+sign*(scale*10-6)))
-    assert.equal(u.evPreview,sign*scale)
-    u.evMove(touch(100+sign*(scale*10-8)))
-    assert.equal(u.evPreview,sign*(scale-1))
-  }
-  assert.equal(calls.length,0)
-  u.evEnd(touch(100+scale*10-6));assert.deepEqual(calls.pop(),['ev',scale])
+  const dial=u.dialItems.find(d=>d.key==='EV')
+  assert.equal(dial.values.length,19)
+  u.menu={key:'EV',raw:dial.values}
+  u.pick(9+scale)
+  assert.deepEqual(calls.pop(),['ev',scale])
   u.cameraEvent('done',[])
 }
-console.log('PASS: integer magnets, live preview, release once, all third and half stops accessible')
-
+assert.equal(u.shortValue('WhiteBalance','Fluorescent: Day White'),'日白')
+assert.equal(u.quickTitle('WhiteBalance','荧光灯 · 暖白','WB'),'荧光灯')
 assert.equal(u.label('WhiteBalance','Auto WB'),'AUTO')
 assert.equal(u.shortValue('WhiteBalance','Auto WB'),'AUTO')
 assert.equal(u.dialText({key:'WhiteBalance'},'Auto WB'),'AUTO')
+u.ev=[-15,15,-15,1]
+u.expand(true)
+u.dialKey='EV'
+assert.equal(u.dialPosition,0)
+assert.equal(u.dialText(u.dial,u.dial.values[0]),'-5.0')
+assert.equal(u.dialText(u.dial,u.dial.values[30]),'+5.0')
+u.setDial(15)
+assert.deepEqual(calls.pop(),['ev',15])
+assert.equal(u.dialPosition,30)

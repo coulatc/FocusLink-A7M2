@@ -184,7 +184,18 @@ public class Main extends Activity {
         return true;
     }
     SonyTag pendingTag;
+    android.hardware.usb.UsbDevice pendingUsb;
     void captureTap(Intent i){
+        if(android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(i.getAction())){
+            if((i.getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)!=0)return;
+            android.hardware.usb.UsbDevice camera=UsbCamera.find(this);
+            if(camera!=null&&camera.equals(i.getParcelableExtra(android.hardware.usb.UsbManager.EXTRA_DEVICE))
+                    &&getSystemService(android.hardware.usb.UsbManager.class).hasPermission(camera)){
+                pendingUsb=camera;
+                pendingTag=null;tapPending=false;
+            }
+            return;
+        }
         if(NfcEntry.tapped()){
             tapTime=SystemClock.elapsedRealtime();
             pendingTag=NfcEntry.consume();tapPending=true;
@@ -212,6 +223,14 @@ public class Main extends Activity {
         super.onNewIntent(intent);captureTap(intent);checkTap();
     }
     void checkTap(){
+        if(resumed&&pageReady&&pendingUsb!=null){
+            android.hardware.usb.UsbDevice attached=pendingUsb;pendingUsb=null;
+            if(current==null&&callback==null&&!pairing&&attached.equals(UsbCamera.find(this))){
+                android.util.Log.i("FocusUsb","USB attach launch");
+                emit(null,"usbAttached");
+            }
+            return;
+        }
         if(!resumed||!tapPending||startPairedTap()||!pageReady)return;
         SonyTag tag=pendingTag;pendingTag=null;tapPending=false;
         if(current!=null||callback!=null||pairing)return;
@@ -270,10 +289,26 @@ public class Main extends Activity {
     }
     @Override protected void onPause(){
         resumed=false;
+        Session session=current;
+        if(session!=null&&session.usb!=null)queue.execute(session.usb::releaseQuietly);
         super.onPause();
         if(current!=null)current.controls.cancel=true;
     }
     public class Bridge {
+        @JavascriptInterface public boolean usbPresent(){return UsbCamera.find(Main.this)!=null;}
+        @JavascriptInterface public void joinUsb(){
+            runOnUiThread(()->{
+                if(isDestroyed())return;
+                disconnect();
+                try{
+                    android.hardware.usb.UsbDevice d=UsbCamera.find(Main.this);
+                    if(d==null)throw new IOException("未发现 α7 II，请使用 OTG 数据线并选择「电脑遥控」");
+                    joinStart=SystemClock.elapsedRealtime();
+                    Session s=new Session(null,"","remote");current=s;
+                    s.usb=new UsbCamera(Main.this,s,d);s.usb.request();
+                }catch(Exception e){disconnect();emit(null,"fail",e.getMessage());}
+            });
+        }
         @JavascriptInterface public String appearance(){return appearance.read();}
         @JavascriptInterface public void setAppearance(String name,boolean enabled,int opacity,int brightness,int blur,String palette){
             appearance.save(name,enabled,opacity,brightness,blur,palette);
@@ -289,7 +324,7 @@ public class Main extends Activity {
         @JavascriptInterface public void cancelShots(){Session s=current;if(s!=null)s.controls.cancel=true;}
         @JavascriptInterface public void poll(){
             Session s=current;
-            if(s==null||s.controls.polling||!s.kind.equals("remote"))return;
+            if(s==null||s.usb!=null||s.controls.polling||!s.kind.equals("remote"))return;
             s.controls.polling=true;
             queue.execute(()->{if(current==s)s.controls.poll();});
         }
@@ -362,7 +397,7 @@ public class Main extends Activity {
             int ticket=++s.focusTicket;
             queue.execute(()->{
                 if(!s.active()||ticket!=s.focusTicket)return;
-                try{s.controls.action("touch",point);}
+                try{if(s.usb!=null)s.usb.autofocus(ticket,point,s.controls.available.contains("setTouchAFPosition"));else s.controls.action("touch",point);}
                 catch(Exception e){
                     if(ticket==s.focusTicket)emit(s,"note","触摸对焦失败 · "+e.getMessage());
                 }
@@ -534,12 +569,14 @@ public class Main extends Activity {
         attempt++;pairing=false;volumeShutter=false;
         wifiHandler.removeCallbacksAndMessages(null);retryTask=null;
         Session s=current;current=null;
+        if(s!=null&&s.usb!=null)s.usb.close();
         if(s!=null){s.ptp.close();if(s.stream!=null)new Thread(()->s.stream.disconnect()).start();}
         if(callback!=null)try{cm.unregisterNetworkCallback(callback);}catch(Exception ignored){}
         callback=null;
     }
     protected void onDestroy(){disconnect();queue.shutdownNow();web.destroy();super.onDestroy();}
     class Session {
+        UsbCamera usb;
         final long started=joinStart;
         boolean remoteShown;
         volatile boolean firstFrame;
@@ -697,7 +734,20 @@ public class Main extends Activity {
         }
         void action(String key,int i){
             try{
-                if(key.equals("ev")){
+                if(usb!=null){
+                    if(key.equals("refresh"))usb.refresh();
+                    else if(key.equals("focus"))usb.half(true);
+                    else if(key.equals("release"))usb.half(false);
+                    else if(key.equals("detectRange"))usb.detectRange();
+                    else if(key.equals("ev"))usb.adjust("EV",i);
+                    else if(key.startsWith("option/"))usb.adjust(key.substring(7),i);
+                    else if(key.equals("pause")){usb.streaming=false;emit(this,"live",false,"paused");}
+                    else if(key.equals("resume")){
+                        try{usb.startView();}catch(Exception e){emit(this,"live",false);throw e;}
+                    }
+                    else if(key.startsWith("series/"))controls.action(key,i);
+                    else throw new IOException("USB 模式不支持此操作");
+                }else if(key.equals("ev")){
                     rpc("setExposureCompensation",i);emit(this,"ev",rpc("getAvailableExposureCompensation"));
                 }else if(key.equals("timer")){
                     rpc("setSelfTimer",i);emit(this,"timer",rpc("getAvailableSelfTimer"));
@@ -734,13 +784,27 @@ public class Main extends Activity {
             finally{emit(this,"done");}
         }
         void save(String name,String url,int handle)throws Exception{
+            save(name,url,handle,0);
+        }
+        void save(String name,String url,int handle,int expected)throws Exception{
+            boolean raw=name.endsWith(".arw");
+            File staged=null;
+            if(expected>0){
+                staged=new File(getFilesDir(),name);
+                try(FileOutputStream file=new FileOutputStream(staged);BufferedOutputStream data=new BufferedOutputStream(file,131072)){
+                    usb.ptp.transact(0x1009,null,data,expected,handle);
+                    data.flush();file.getFD().sync();
+                }
+                if(staged.length()!=expected)throw new IOException("USB 回传不完整，已保留接收数据");
+            }
             ContentResolver cr=getContentResolver();ContentValues v=new ContentValues();
-            v.put("_display_name",name);v.put("mime_type","image/jpeg");v.put("relative_path","Pictures/FocusLink");v.put("is_pending",1);
+            v.put("_display_name",name);v.put("mime_type",raw?"image/x-sony-arw":"image/jpeg");v.put("relative_path","Pictures/FocusLink");v.put("is_pending",1);
             Uri uri=cr.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,v);
             if(uri==null)throw new IOException("无法写入相册");
             try{
                 try(OutputStream out=new BufferedOutputStream(cr.openOutputStream(uri))){
-                    if(url==null)ptp.call(0x1009,out,handle);
+                    if(staged!=null){try(InputStream input=new FileInputStream(staged)){copy(input,out,134217728);}}
+                    else if(url==null)ptp.call(0x1009,out,handle);
                     else{
                         HttpURLConnection c=http(url);
                         try(InputStream input=c.getInputStream()){copy(input,out,134217728);}
@@ -749,8 +813,13 @@ public class Main extends Activity {
                 }
                 android.graphics.BitmapFactory.Options o=new android.graphics.BitmapFactory.Options();o.inJustDecodeBounds=true;
                 try(InputStream check=cr.openInputStream(uri)){android.graphics.BitmapFactory.decodeStream(check,null,o);}
-                if(o.outWidth<=0)throw new IOException("未收到有效照片");
+                if(!raw&&o.outWidth<=0)throw new IOException("未收到有效照片");
+                if(staged!=null)try(ParcelFileDescriptor f=cr.openFileDescriptor(uri,"r")){
+                    if(f==null||f.getStatSize()!=expected)throw new IOException("相册写入不完整");
+                }
                 v.clear();v.put("is_pending",0);if(cr.update(uri,v,null,null)==0)throw new IOException("发布失败");
+                if(staged!=null)staged.delete();
+                if(raw)return;
                 if(kind.equals("card"))emit(this,"saved",name);
                 else {
                     String key=base+"shot-"+System.nanoTime();

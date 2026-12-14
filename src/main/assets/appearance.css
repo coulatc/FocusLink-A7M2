@@ -16,7 +16,7 @@ body:before{background:var(--bg)}
 .withWall body:after{content:'';position:fixed;inset:calc(-1.5 * var(--blur));background:var(--wall) center/cover no-repeat;opacity:var(--opacity);filter:brightness(var(--brightness)) blur(var(--blur));pointer-events:none;z-index:-1}
 .withWall body:has(.immersive):after,.withWall body:has(.viewer):after{display:none}
 .withWall body:before{background:linear-gradient(var(--bg),transparent)}
-.withWall .homePage header strong,.withWall h1,.withWall .prefs header strong,.withWall .line h2,.withWall .line>small,.withWall .styles button,.withWall .day,.withWall .albumTitle,.withWall .remote>.camTop>div,.withWall .wifiPrefs,.withWall .evRow,.withWall .notice,.withWall .foot{background:color-mix(in srgb,var(--bg) 83%,transparent);border-radius:15px;padding:8px 10px}
+.withWall .homePage header strong,.withWall h1,.withWall .prefs header strong,.withWall .line h2,.withWall .line>small,.withWall .styles button,.withWall .day,.withWall .albumTitle,.withWall .remote>.camTop>div,.withWall .wifiPrefs,.withWall .notice,.withWall .foot{background:color-mix(in srgb,var(--bg) 83%,transparent);border-radius:15px;padding:8px 10px}
 .withWall h1{width:fit-content}
 .withWall .camera,.withWall .picture,.withWall .adjust,.withWall .quick{background:color-mix(in srgb,var(--card) 88%,transparent)}
 .withWall .remote :not(.immersive)>.shootRow .side{background:color-mix(in srgb,var(--bg) 80%,transparent);border-radius:12px;padding:9px}
@@ -30,11 +30,11 @@ button,input,.remote .sheet .pick,.remote .row input,.remote .row select,.remote
 button,.tool,input{border-radius:var(--radius)}
 .text,.quick button,.side,.optionList button{background:transparent}
 header i,header i:after,input:focus{border-color:var(--accent)}
-.deviceRow:after,b,.notice,.day button,.remote .dock span,.remote .sheet .pick,.evRow output.adjusting,.remote :not(.immersive)>.footnote{color:var(--accent)}
+.deviceRow:after,b,.notice,.day button,.remote .dock span,.remote .sheet .pick,.remote :not(.immersive)>.footnote{color:var(--accent)}
 .camera{background:linear-gradient(120deg,var(--button),var(--card));border-color:var(--edge);border-radius:var(--corner)}
 .camera svg{stroke:var(--hint)}
 .camera svg circle:first-of-type{stroke:var(--accent)}
-.primary,.remote .sheet .primary,.albumBar .download,.switch input:checked,.day:before,.evRail em,.evRail b,.tile.chosen span{background:var(--accent);color:var(--onaccent)}
+.primary,.remote .sheet .primary,.albumBar .download,.switch input:checked,.day:before,.tile.chosen span{background:var(--accent);color:var(--onaccent)}
 .switch{color:var(--ink)}
 .switch input{background:#74777c;border:0;flex-shrink:0}
 .switch input:checked:before{background:var(--onaccent)}
@@ -51,9 +51,6 @@ header i,header i:after,input:focus{border-color:var(--accent)}
 .optionList{box-shadow:0 9px 32px #0003;border:1px solid var(--edge)}
 .optionList button:active{background:var(--button)}
 .quick button:enabled span:after,.remote .pick:enabled:after{border-color:var(--accent)}
-.evRail,.evRail i{background:var(--muted)}
-.evRail i.zero{background:var(--ink)}
-.evRail em.snapped{box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 25%,transparent)}
 .remote :not(.immersive)>.shootRow .shutter{border-color:var(--bg);outline-color:var(--ink)}
 :root:is([data-theme=light],[data-theme=md]) .remote :not(.immersive)>.shootRow .shutter:not(.movie,.cancel){background:var(--ink)}
 .remote :not(.immersive)>.shootRow .shutter[aria-busy=true]{outline-color:var(--edge)}
@@ -159,8 +156,8 @@ body:has(.sheetBg){overflow:hidden}
 
 
 .remote .dock{gap:9px}
-.remote .dock .gridChoice,.remote .paramStatus{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:13px;line-height:20px}
-.remote .dock .gridChoice{padding:11px 14px;color:var(--ink)}
+.remote .paramStatus{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:13px;line-height:20px}
+.remote .dock .viewTools button[aria-pressed=true]{background:var(--accent);color:var(--onaccent)}
 .remote .paramStatus{color:var(--hint);padding:6px 12px;border-radius:20px}
 .withWall .remote .paramStatus{background:color-mix(in srgb,var(--bg) 84%,transparent)}
 .remote .paramStatus i{width:13px;height:13px;border:2px solid var(--edge);border-top-color:var(--strong,var(--accent));border-right-color:var(--strong,var(--accent));border-radius:50%;animation:readParams .85s linear infinite}
@@ -175,3 +172,7 @@ body:has(.sheetBg){overflow:hidden}
 :is([data-theme=light],[data-theme=md]) .camTop .power.low{color:var(--ink)}
 .camTop .power.low b{background:#ed6048}
 @media(max-width:355px){.camTop .cameraTitle span{font-size:0}.camTop .cameraTitle span:before{margin:0}.camTop .cameraTitle{gap:6px}}
+.linkModes{background:var(--button);border-radius:var(--corner);margin-bottom:14px;gap:4px}
+.linkModes button{color:var(--muted);padding:10px;font-size:14px}
+.linkModes button[aria-pressed=true]{background:var(--accent);color:var(--onaccent)}
+.usbTip{font-size:13px;background:color-mix(in srgb,var(--bg) 87%,transparent);padding:10px 14px;border-radius:var(--radius)}

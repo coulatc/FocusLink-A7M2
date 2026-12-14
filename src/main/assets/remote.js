@@ -1,10 +1,10 @@
 const parameterNames={ShootMode:'拍摄模式',ExposureMode:'曝光模式',IsoSpeedRate:'ISO',FNumber:'光圈',ShutterSpeed:'快门速度',WhiteBalance:'白平衡',FocusMode:'对焦模式',FlashMode:'闪光灯',StillSize:'照片尺寸',StillQuality:'照片画质',PostviewImageSize:'回传尺寸',SelfTimer:'相机自拍延时'}
 const cameraDefaults=()=>({
- available:[],supported:[],options:{},program:'',flashes:'',state:'',battery:'',panel:'',menu:null,live:false,wide:false,
+ available:[],supported:[],options:{},program:'',flashes:'',state:'',battery:'',panel:'',menu:null,live:false,wide:false,usbTransfer:'',usbAf:'',
  peaking:false,zebra:false,hist:false,gridMode:0,mag:1,panX:0,panY:0,lockUI:false,volume:false,
  delay:0,countShots:5,interval:5,bracket:1,scheme:'single',remaining:0,progress:0,sequence:false,
  shotUrl:'',review:false,autoReview:true,af:null,afPulse:0,aspect:1.5,limit:235,sensitivity:65,
- dialKey:'',dragDial:null,settingDial:null,dialQueue:[],afterDial:null,evDrag:null,initializing:false,previewPending:false,previewPaused:false
+ dialKey:'',dragDial:null,settingDial:null,dialQueue:[],afterDial:null,initializing:false,previewPending:false,previewPaused:false
 })
 const remote={
  data:cameraDefaults,
@@ -50,19 +50,20 @@ const remote={
      return list
    },
    quickKeys(){return ['ExposureMode','FNumber','ShutterSpeed','IsoSpeedRate','WhiteBalance','ShootMode','SelfTimer'].filter(k=>this.options[k]).slice(0,4)},
-   schemes(){return this.ev&&this.has('setExposureCompensation')?['单张','间隔拍摄','包围曝光']:['单张','间隔拍摄']},
+   schemes(){return !this.usb&&this.ev&&this.has('setExposureCompensation')?['单张','间隔拍摄','包围曝光']:['单张','间隔拍摄']},
    recording(){return this.has('stopMovieRec')||this.state==='MovieRecording'},
-   shutterReady(){return this.has('actTakePicture')&&!this.busy&&!this.lockUI&&!this.recording&&!this.review&&!this.panel&&!this.menu},
-   shutterBusy(){return !!(this.busy||this.settingDial||this.sequence||['StillCapturing','NotReady','ContentsTransfer','Saving','MovieSaving','Busy'].includes(this.state))},
+   shutterReady(){return this.has('actTakePicture')&&!this.usbTransfer&&!this.busy&&!this.lockUI&&!this.recording&&!this.review&&!this.panel&&!this.menu},
+   usbFocusAction(){return this.usb&&['focus','release'].includes(this.op)},
+   shutterBusy(){return !!(this.usbTransfer||(this.busy&&!this.usbFocusAction)||this.settingDial||this.sequence||['StillCapturing','NotReady','ContentsTransfer','Saving','MovieSaving','Busy'].includes(this.state))},
    statusText(){
+     if(this.usbTransfer)return '接收 '+this.usbTransfer
      if(this.recording)return '录像中'
      if(!this.state||this.state==='IDLE'||this.shutterBusy)return ''
      return this.state
    },
    shotLabel(){return this.scheme==='single'?'单张':this.scheme==='interval'?this.countShots+' 张 · '+this.interval+' 秒':'包围 ±'+this.bracket+' EV'},
    evScale(){return this.ev?.[3]===1?3:2},
-   evPreview(){return this.evDrag?.value??this.dialValue('EV',this.ev?.[0])},
-   evMarks(){return this.dialItems.find(d=>d.key==='EV')?.values.filter(v=>v%this.evScale===0)||[]},
+   evPreview(){return this.dialValue('EV',this.ev?.[0])},
    evText(){return this.ev?this.dialText({key:'EV'},this.evPreview):''},
    gridName(){return ['构图线','九宫格','黄金分割','对角线'][this.gridMode]},
    allNames(){return parameterNames},
@@ -70,29 +71,6 @@ const remote={
    planTotal(){return this.scheme==='bracket'?3:this.scheme==='interval'?this.countShots:1}
  },
  methods:{
-   evPercent(v){return 100*(v-this.ev[2])/Math.max(1,this.ev[1]-this.ev[2])+'%'},
-   evStart(e){
-     if(this.busy||this.evDrag||e.button!==0)return
-     e.currentTarget.setPointerCapture(e.pointerId)
-     this.evDrag={id:e.pointerId,value:this.evPreview}
-     this.evMove(e)
-   },
-   evMove(e){
-     const g=this.evDrag
-     if(!g||g.id!==e.pointerId||!this.ev)return
-     const b=e.currentTarget.getBoundingClientRect(),[,max,min]=this.ev
-     const raw=min+Math.max(0,Math.min(1,(e.clientX-b.left-10)/Math.max(1,b.width-20)))*(max-min)
-     const stop=Math.round(raw/this.evScale)*this.evScale
-     // Widen the whole-stop target slightly while keeping each fractional step reachable.
-     g.value=stop>=min&&stop<=max&&Math.abs(raw-stop)<=.68?stop:Math.round(raw)
-   },
-   evEnd(e){
-     if(this.evDrag?.id!==e.pointerId)return
-     this.evMove(e)
-     const v=this.evDrag.value
-     this.evDrag=null
-     this.commitEv(v)
-   },
    commitEv(v){
      if(this.busy||!this.ev||!this.has('setExposureCompensation')||v<this.ev[2]||v>this.ev[1])return
      this.queueDial('EV',v)
@@ -129,6 +107,7 @@ const remote={
      }
    },
    dialText(d,v){
+     if(d.key==='WhiteBalance')return this.label(d.key,v).replace(' · ','\n')
      if(d.key==='EV')return (v>0?'+':'')+(v/this.evScale).toFixed(1)
      return this.label(d.key,v)
    },
@@ -163,10 +142,17 @@ const remote={
    dropdown(e,key){
      const option=this.options[key]
      let values,selected
-     if(option){
+     let raw=option?.values.slice()
+     if(key==='EV'){
+       const dial=this.dialItems.find(d=>d.key==='EV')
+       if(this.busy||!dial?.editable)return
+       raw=dial.values
+       selected=raw.indexOf(this.evPreview)
+       values=raw.map(v=>this.dialText(dial,v)+' EV')
+     }else if(option){
        if(this.busy||!option.enabled||option.values.length<2)return
        values=option.values.map(v=>this.label(key,v))
-       selected=option.values.indexOf(option.now)
+       selected=option.values.indexOf(this.dialValue(key,option.now))
      }else if(key==='columns'){
        values=['大图 · 2 列','标准 · 3 列','紧凑 · 4 列'];selected=this.columns-2
      }else if(key==='scheme'){
@@ -177,13 +163,13 @@ const remote={
        values=['±1 EV','±2 EV','±3 EV'];selected=this.bracket-1
      }else return
      const rect=e.currentTarget.getBoundingClientRect()
-     const width=Math.min(innerWidth-24,Math.max(170,rect.width,Math.min(265,Math.max(...values.map(v=>String(v).length))*9+62)))
+     const width=Math.min(innerWidth-24,Math.max(key==='WhiteBalance'?210:170,rect.width,Math.min(265,Math.max(...values.map(v=>String(v).length))*9+62)))
      const left=Math.max(12,Math.min(innerWidth-width-12,rect.right-width))
      const below=innerHeight-rect.bottom-18,above=rect.top-55
      const up=below<Math.min(224,values.length*44+12)&&above>below
      const style={left:left+'px',width:width+'px',maxHeight:Math.max(80,Math.min(286,up?above:below))+'px',
        [up?'bottom':'top']:(up?innerHeight-rect.top+6:rect.bottom+6)+'px',transformOrigin:up?'bottom':'top'}
-     this.menu={key,values,selected,style,raw:option?.values.slice()}
+     this.menu={key,values,selected,style,raw}
      this.$nextTick(()=>{
        const list=this.$refs.menuList
        if(list&&selected>=0)list.scrollTop=Math.max(0,selected*44-list.clientHeight/2+26)
@@ -191,7 +177,9 @@ const remote={
    },
    pick(i){
      const {key,raw}=this.menu;this.menu=null
-     if(key==='columns'){this.columns=i+2;this.$nextTick(this.loadNearEnd)}
+     if(key==='EV')this.commitEv(raw[i])
+     else if(key==='columns'){this.columns=i+2;this.$nextTick(this.loadNearEnd)}
+     else if(this.usb&&key==='IsoSpeedRate')this.queueDial(key,raw[i])
      else if(key==='scheme')this.scheme=['single','interval','bracket'][i]
      else if(key==='grid')this.gridMode=i
      else if(key==='bracket')this.bracket=i+1
@@ -219,6 +207,9 @@ const remote={
          if((!this.ev||!this.has('setExposureCompensation'))&&this.scheme==='bracket')this.scheme='single'
          break
        case 'state':[this.state,this.battery]=a;break
+       case 'usbHalf':this.locked=a[0];break
+       case 'usbAf':this.flashAf(a[0]);break
+       case 'usbTransfer':this.usbTransfer=a[0];break
        case 'value':if(this.options[a[0]])this.options[a[0]].now=a[1];break
        case 'evIndex':if(this.ev)this.ev[0]=a[0];break
        case 'previewStarting':this.previewPending=true;this.previewPaused=false;break
@@ -243,15 +234,22 @@ const remote={
          this.sequence=false;this.remaining=0;break
      }
    },
+   keyValue(d){
+     return d.key===this.dial?.key?d.values[Math.round(this.dialPosition)]:this.dialValue(d.key,d.now)
+   },
+   quickTitle(k,v,title){
+     return k==='WhiteBalance'&&this.label(k,v).startsWith('荧光灯 · ')?'荧光灯':title
+   },
    shortValue(k,v){
-     if(k==='WhiteBalance'&&String(v).startsWith('Fluorescent'))return '荧光灯'
-     return this.label(k,v)
+     const text=this.label(k,v)
+     return k==='WhiteBalance'?text.replace(/^荧光灯 · /,''):text
    },
    label(k,v){
      if(k==='WhiteBalance'){
        const wb={Daylight:'日光',Shade:'阴影',Cloudy:'阴天',Incandescent:'白炽灯',Flash:'闪光灯','Color Temperature':'色温','Underwater Auto':'水下自动'}
        if(wb[v])return wb[v]
-       if(String(v).startsWith('Fluorescent'))return v.replace('Fluorescent: ','荧光灯 · ').replace('Warm White','暖白').replace('Cool White','冷白').replace('Day White','日白').replace('Daylight','日光')
+       if(v==='Fluorescent')return '荧光灯'
+       if(String(v).startsWith('Fluorescent'))return v.replace(/^Fluorescent:?\s*/,'荧光灯 · ').replace('Warm White','暖白').replace('Cool White','冷白').replace('Day White','日白').replace('Daylight','日光')
      }
      if(k==='FocusMode')return ({'Manual Focus':'手动对焦','Single-shot AF':'单次 AF','Continuous AF':'连续 AF'})[v]||v
      if(k==='ExposureMode')return ({'Program Auto':'P','Aperture Priority':'A','Shutter Priority':'S','Manual Exposure':'M','Intelligent Auto':'AUTO'})[v]||v
@@ -277,12 +275,12 @@ const remote={
    },
    volumeToggle(){this.volume=!this.volume;Device.volume(this.volume)},
    expand(on){
-     this.evDrag=null
      this.dragDial=null;this.dialKey=''
      this.wide=on;this.panel='';this.lockUI=false
      Device.fullscreen(on);Device.landscape(on)
    },
    cameraBack(){
+     if(this.usbTransfer)return true
      if(this.menu){this.menu=null;return true}
      if(this.review){this.review=false;return true}
      if(this.lockUI){this.lockUI=false;return true}
@@ -310,6 +308,11 @@ const remote={
      this.panX=bound(f.px+(u?0:t.clientX-f.x),f.b.width*(this.mag-1)/2)
      this.panY=bound(f.py+(u?0:t.clientY-f.y),f.b.height*(this.mag-1)/2)
    },
+   flashAf(text){
+     clearTimeout(this.focusTimer)
+     this.usbAf=text
+     this.focusTimer=setTimeout(()=>this.usbAf='',text==='机身区域对焦中'?2800:1200)
+   },
    liveEnd(e){
      const f=this.fingers;this.fingers=null
      e.preventDefault()
@@ -317,9 +320,17 @@ const remote={
      const t=e.changedTouches[0]
      if(Math.hypot(t.clientX-f.x,t.clientY-f.y)>10)return
      const x=(t.clientX-f.b.left)/f.b.width,y=(t.clientY-f.b.top)/f.b.height
-     const pos=(v,p,d)=>Math.round(1000*(.5+(v-.5-p/d)/this.mag))
+     const pos=(v,p,d)=>Math.min(1000,Math.max(0,Math.round(1000*(.5+(v-.5-p/d)/this.mag))))
      if(x<0||x>1||y<0||y>1)return
      if(!this.live){this.resumePreview();return}
+     if(this.usb){
+       if(this.usbTransfer||this.settingDial||this.sequence){this.flashAf('请等待相机操作完成');return}
+       if(this.locked){this.flashAf('请先解除半按');return}
+       if(!this.focus){this.flashAf('请切换自动对焦');return}
+       this.flashAf(this.has('setTouchAFPosition')?'正在移动对焦点':'机身区域对焦中')
+       Device.touchFocus(pos(x,this.panX,f.b.width)*1001+pos(y,this.panY,f.b.height))
+       return
+     }
      if(!this.has('setTouchAFPosition'))return
      this.af={left:x*100+'%',top:y*100+'%'}
      this.afPulse++
@@ -372,6 +383,3 @@ const remote={
    }
  }
 }
-
-
-

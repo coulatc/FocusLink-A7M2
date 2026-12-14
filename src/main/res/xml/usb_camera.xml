@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sony ILCE-7M2 PC Remote only (054c:0a6a). -->
+    <usb-device vendor-id="1356" product-id="2666" />
+</resources>

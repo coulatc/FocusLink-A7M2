@@ -23,7 +23,7 @@
 .surface .previewHint small{display:block;margin-top:7px;font-size:12px;font-weight:400;color:#adb2b9}
 .assists{display:flex;gap:5px;align-items:center}
 .assists button{padding:11px 4px;font-size:13px;flex:1}
-.remote .evRow{margin:10px 0}
+
 .remote input[type=range]{padding:0;accent-color:coral;min-width:40px}
 .remote .shootRow{display:grid;grid-template-columns:1fr 98px 1fr;align-items:center;gap:10px;margin:17px 0 12px}
 .remote .shutter{margin:3px auto;border-radius:100%;width:70px;height:70px;padding:0}
@@ -82,7 +82,7 @@
 .quick button:disabled{opacity:1;color:#b4b8bc}
 .quick span{overflow:hidden;text-overflow:ellipsis}
 .quick button:enabled span:after,.remote .pick:enabled:after{content:'';display:inline-block;width:5px;height:5px;border-right:1.5px solid coral;border-bottom:1.5px solid coral;transform:rotate(45deg);margin:0 3px 3px 7px}
-.remote .evRow{margin:16px 0}
+
 .remote .side{background:none;display:grid;place-items:center;gap:7px;font-size:12px;color:#ccd0d4;font-weight:500}
 .remote .shootRow{margin:24px 0 16px}
 .remote .shutter{outline-width:2px;outline-offset:2px;position:relative}
@@ -105,7 +105,7 @@
 .optionList button[aria-selected=true]{background:#47332c;color:#ffa37d}
 .optionList button:active{background:#414346}
 @keyframes unfold{from{opacity:0;transform:translateY(-3px) scale(.97,.93)}to{opacity:1;transform:none}}
-@media(max-height:710px){.remote .shootRow{margin:13px 0}.remote .evRow{margin:10px 0}.camTop{margin-bottom:10px}}
+@media(max-height:710px){.remote .shootRow{margin:13px 0}.camTop{margin-bottom:10px}}
 
 
 .albumBar.camTop{margin:-15px -5px 12px;padding:10px 0;box-shadow:0 -1px #111315}
@@ -127,7 +127,7 @@
 .liveText .power,.camTop .power{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
 .power i{position:relative;width:19px;height:10px;border:1px solid currentColor;border-radius:3px;padding:1px}
 .power i:after{content:"";position:absolute;right:-3px;top:2px;height:4px;width:2px;background:currentColor;border-radius:1px}
-.power b{display:block;height:100%;background:#87e7ac;border-radius:1px}
+.power i>b{display:block;width:100%;height:100%;margin:0;transform-origin:left center;background:#87e7ac;border-radius:1px}
 .liveText .power.low{color:#ff856f}
 .power.low b{background:currentColor}
 body:has(.immersive){overflow:hidden;background:#000}
@@ -168,17 +168,19 @@ body:has(.immersive){overflow:hidden;background:#000}
 .ruler output:after{width:26px;height:2px;background:var(--gold);margin-left:6px}
 .remote .immersive .monitor .restore{left:calc(var(--rail) + 10px);right:auto;top:auto;bottom:12px}
 @media(max-height:320px){.remote .immersive .shootRow{gap:9px}}
-.remote .evRow{gap:14px;margin:9px 0}
-.evTrack{flex:1;height:46px;display:grid;align-items:center;padding:0 10px;touch-action:none;cursor:ew-resize;user-select:none}
-.evRail{position:relative;height:3px;background:#55595c;border-radius:4px;pointer-events:none}
-.evRail i,.evRail b,.evRail em{position:absolute;top:50%;transform:translate(-50%,-50%)}
-.evRail i{width:2px;height:7px;border-radius:1px;background:#92969a}
-.evRail i.zero{height:13px;background:#ededed}
-.evRail b{height:100%;background:coral;transform:translateY(-50%)}
-.evRail em{border-radius:50%;width:17px;height:17px;background:coral;box-shadow:0 1px 5px #0007;transition:box-shadow .12s}
-.evRail em.snapped{box-shadow:0 0 0 5px #ff805034}
-.evRow output{font:600 14px system-ui;font-variant-numeric:tabular-nums;text-align:right;width:65px}
-.evRow output.adjusting{color:coral}
+
+
+.remote .quick button{padding:6px 1px;font-size:clamp(12px,3.65vw,15px);grid-template-columns:minmax(0,1fr)}
+.remote .quick button:enabled span:after{display:none}
+.remote .quick button:enabled small:after{content:'';display:inline-block;width:4px;height:4px;margin:0 1px 3px 5px;border:solid currentColor;border-width:0 1.4px 1.4px 0;transform:rotate(45deg)}
+.remote .quick small{font-size:clamp(10px,3vw,12px)}
+.remote .sheet .pick,.optionList button{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+.optionList button span{flex:none}
+.ruler b,.ruler output{white-space:pre-line}
+.remote .dock .viewTools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;flex:0 0 100%;order:-1}
+.remote .dock .viewTools button{display:grid;justify-items:center;align-content:center;gap:5px;min-height:60px;padding:7px 1px;border-radius:16px;font-size:12px}
+.viewTools svg{width:21px;height:21px;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65;fill:none}
+.afStatus{position:absolute;top:8%;left:50%;transform:translateX(-50%);color:white;background:#101010ba;font-size:12px;padding:5px 10px;border-radius:12px;pointer-events:none;white-space:nowrap}
 
 
 

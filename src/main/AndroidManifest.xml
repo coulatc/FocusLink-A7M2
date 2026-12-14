@@ -1,5 +1,6 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.sony.playmemories.mobile" android:versionCode="36" android:versionName="3.6">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.sony.playmemories.mobile" android:versionCode="48" android:versionName="4.0-beta9">
 <uses-feature android:name="android.hardware.nfc" android:required="false"/>
+<uses-feature android:name="android.hardware.usb.host" android:required="false"/>
 <uses-permission android:name="android.permission.NFC"/>
 <uses-feature android:name="android.software.companion_device_setup" android:required="false"/>
 <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="37"/>
@@ -22,24 +23,6 @@
 </activity>
 <activity android:name="cn.focuslink.camera.Main" android:launchMode="singleTop" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden|uiMode" android:windowSoftInputMode="adjustResize">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+<intent-filter><action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"/></intent-filter>
+<meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/usb_camera"/>
 </activity></application></manifest>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

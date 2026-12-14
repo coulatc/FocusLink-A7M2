@@ -192,6 +192,7 @@ final class CameraControls {
     }
     void capture()throws Exception{
         check();
+        if(s.usb!=null){s.usb.capture();return;}
         JSONArray reply;
         String next="actTakePicture";
         while(true){

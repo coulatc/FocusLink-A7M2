@@ -153,16 +153,18 @@ button:active{transform:scale(.97)}
 <div class="homePage" v-else-if="!ready">
 <header><strong><i></i>光屿 <small>NFC</small></strong><button class="tool" @click="edit('look')" :disabled="waiting"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h6m5 0h7M3 17h10m5 0h3"/><circle cx="11" cy="7" r="2.5"/><circle cx="16" cy="17" r="2.5"/></svg>设置</button></header>
 <h1>选择设备</h1>
+<nav class="linkModes" aria-label="连接方式"><button v-for="(label,k) in {auto:'自动',wifi:'Wi-Fi',usb:'USB'}" :aria-pressed="linkMode===k" :disabled="waiting" @click="linkMode=k;note=''">{{label}}</button></nav>
 <button class="camera" @click="waiting ? stop() : select()" :aria-expanded="waiting" aria-controls="connectionInfo" :aria-label="waiting ? '取消连接 α7 II' : '连接 α7 II'"><span class="deviceRow"><svg width="104" height="67" viewBox="0 0 112 76" fill="none" stroke="#d3d4d6" stroke-width="2"><path d="M6 22Q6 17 11 17H40L47 5H69L76 17H101Q106 17 106 22V64Q106 69 101 69H11Q6 69 6 64ZM15 17V12H30V17M83 17V10H98V17M9 30H22V66"/><circle cx="58" cy="43" r="28" stroke="#ff8050"/><circle cx="58" cy="43" r="23"/><circle cx="58" cy="43" r="15" stroke="#8c9094"/><path d="M49 43Q49 34 58 34M90 25H99"/></svg>
-<span><b>SONY · ILCE-7M2</b><em>α7 II</em><small>{{waiting?'再次点击取消连接':online?'已接入相机 Wi-Fi':saved?'已配置':'未配置'}}</small></span></span>
+<span><b>SONY · ILCE-7M2</b><em>α7 II</em><small>{{waiting?'再次点击取消连接':linkMode!=='wifi'&&wired?'USB · 已识别':linkMode==='usb'?'等待 USB 相机':online?'已接入相机 Wi-Fi':saved?'已配置':'未配置'}}</small></span></span>
 <span class="connectionInfo" id="connectionInfo" :aria-hidden="!waiting"><span><span role="status">{{status}}</span></span></span></button>
+<p class="usbTip" v-if="linkMode==='usb'||linkMode==='auto'&&wired">{{wired?'电脑遥控拍摄可能仅保存到手机。请等待传输完成再拔线。':'请用 OTG 数据线连接相机，将 USB 连接设为「电脑遥控」。'}}</p>
 </div>
 <div class="page" v-else>
 <template v-if="mode==='remote'">
 <div class="remote">
 <header class="camTop">
-<button aria-label="断开并返回" @click="stop" :disabled="busy||recording"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5l-7 7 7 7"/></svg></button>
-<div class="cameraTitle"><strong>α7 II</strong><span>已连接</span><camera-power v-if="!wide" :level="battery" :percent="batteryPercent"></camera-power></div>
+<button aria-label="断开并返回" @click="stop" :disabled="busy||recording||!!usbTransfer"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5l-7 7 7 7"/></svg></button>
+<div class="cameraTitle"><strong>α7 II</strong><span>{{usb?'USB':'已连接'}}</span><camera-power v-if="!wide" :level="battery" :percent="batteryPercent"></camera-power></div>
 <button aria-label="辅助设置" @click="panel='tools'"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h6m4 0h6M4 12h10m4 0h2M4 18h3m4 0h9M10 4v4m5 2v4M8 16v4"/></svg></button>
 </header>
 <div :class="{immersive:wide}" :style="{'--aspect':aspect}">
@@ -175,6 +177,7 @@ button:active{transform:scale(.97)}
 <path v-if="gridMode===3" d="M0 0L100 100M100 0L0 100"/>
 </svg>
 <canvas v-show="hist&&live" width="192" height="84" ref="hist" class="hist"></canvas>
+<div v-if="usb&&(usbAf||locked)" class="afStatus" role="status">{{usbAf||'半按保持'}}</div>
 <div v-if="af" :key="afPulse" class="target" :style="af" aria-hidden="true"></div>
 <div class="centered big" v-if="remaining">{{remaining}}</div>
 <small class="centered" v-else-if="!live&&(initializing||previewPending)">正在启动取景…</small>
@@ -192,8 +195,9 @@ button:active{transform:scale(.97)}
 </div>
 <div v-else class="quick">
 <button v-for="k in quickKeys" :key="k" :disabled="busy||!options[k].enabled||options[k].values.length<2" @click="dropdown($event,k)">
-<small>{{k==='ShutterSpeed'?'快门':k==='ExposureMode'?'模式':allNames[k]}}</small>
-<span>{{shortValue(k,options[k].now)}}</span></button>
+<small>{{quickTitle(k,options[k].now,k==='ShutterSpeed'?'快门':k==='ExposureMode'?'模式':allNames[k])}}</small>
+<span>{{shortValue(k,dialValue(k,options[k].now))}}</span></button>
+<button v-if="ev" class="evPick" :disabled="busy||!has('setExposureCompensation')||ev[1]<=ev[2]" @click="dropdown($event,'EV')"><small>EV</small><span>{{evText}}</span></button>
 </div>
 <div v-if="wide&&dialItems.length" class="proBar">
 <div v-if="dial" class="ruler" :key="dial.key" :class="{dragging:dragDial}" role="slider" tabindex="0" :aria-label="dial.title" :aria-valuemin="0" :aria-valuemax="dial.values.length-1" :aria-valuenow="Math.round(dialPosition)" :aria-valuetext="dialText(dial,dial.values[Math.round(dialPosition)])"
@@ -203,17 +207,7 @@ button:active{transform:scale(.97)}
 <output>{{dialText(dial,dial.values[Math.round(dialPosition)])}}</output>
 </div>
 <div class="proKeys"><button v-for="d in dialItems" :key="d.key" :aria-pressed="dial?.key===d.key" :disabled="!d.editable||busy" @click="dialKey=dial?.key===d.key?'':d.key">
-<span>{{d.title}}</span><strong>{{d.key===dial?.key?dialText(d,d.values[Math.round(dialPosition)]):d.key==='EV'?evText:shortValue(d.key,dialValue(d.key,d.now))}}</strong></button></div>
-</div>
-<div v-if="!wide&&ev&&has('setExposureCompensation')" class="line evRow">
-<div class="evTrack" role="slider" tabindex="0" aria-label="曝光补偿" :aria-disabled="busy"
- :aria-valuemin="ev[2]/evScale" :aria-valuemax="ev[1]/evScale" :aria-valuenow="(evPreview/evScale).toFixed(1)"
- @pointerdown="evStart" @pointermove="evMove" @pointerup="evEnd" @pointercancel="evDrag=null" @lostpointercapture="evDrag=null"
- @keydown.left.prevent="commitEv(evPreview-1)" @keydown.right.prevent="commitEv(evPreview+1)">
-<div class="evRail"><i v-for="v in evMarks" :key="v" :class="{zero:v===0}" :style="{left:evPercent(v)}"></i>
-<b :style="{left:evPercent(Math.min(0,evPreview)),width:evPercent(ev[2]+Math.abs(evPreview))}"></b>
-<em :class="{snapped:evDrag&&evPreview%evScale===0}" :style="{left:evPercent(evPreview)}"></em></div></div>
-<output :class="{adjusting:evDrag}">EV {{(evPreview/evScale).toFixed(1)}}</output>
+<span>{{quickTitle(d.key,keyValue(d),d.title)}}</span><strong>{{d.key==='EV'?dialText(d,keyValue(d)):shortValue(d.key,keyValue(d))}}</strong></button></div>
 </div>
 <div class="shootRow">
 <button class="side" aria-label="拍摄计划" @click="panel='plan'" :disabled="busy"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2h6m-3 0v3m6 2 2-2M12 9v5l3 1M20 13a8 8 0 1 1-16 0 8 8 0 1 1 16 0"/></svg><span v-if="!wide">拍摄计划</span></button>
@@ -231,8 +225,13 @@ button:active{transform:scale(.97)}
 <div class="dock" v-if="!wide">
 <div v-if="initializing" class="paramStatus" role="status"><i aria-hidden="true"></i>正在读取拍摄参数</div>
 <button v-if="shotUrl" class="lastShot" @click="review=true" :disabled="sequence"><img class="thumb" :src="shotUrl"></button>
-<button class="gridChoice" @click="dropdown($event,'grid')"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2" y="2" width="20" height="20" rx="4"/><path d="M9 2v20m6-20v20M2 9h20M2 15h20"/></svg>{{gridName}}<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m2 4 4 4 4-4"/></svg></button>
-<button v-if="focus||locked" :disabled="busy" @click="act(locked?'release':'focus')">{{locked?'解除半按':'半按对焦'}}</button>
+<div class="viewTools">
+<button class="gridChoice" :aria-pressed="!!gridMode" @click="dropdown($event,'grid')"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 3v18m6-18v18M3 9h18M3 15h18"/></svg>{{gridName}}</button>
+<button :aria-pressed="hist" @click="hist=!hist"><svg viewBox="0 0 24 24"><path d="M3 20h18M5 16v-4m3.5 4V7m3.5 9V4m3.5 12v-6m3.5 6v-2"/></svg>直方图</button>
+<button :aria-pressed="peaking" @click="peaking=!peaking"><svg viewBox="0 0 24 24"><path d="M3 8V4h4m10 0h4v4m0 8v4h-4M7 20H3v-4m1-2h4l3-7 3 10 2-5h4"/></svg>峰值</button>
+<button :aria-pressed="zebra" @click="zebra=!zebra"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m3 11 8-8M3 18 18 3M6 21 21 6m-8 15 8-8"/></svg>斑马纹</button>
+</div>
+<button v-if="focus||locked" :disabled="busy||!!usbTransfer||!!settingDial" @click="act(locked?'release':'focus')">{{locked?'解除半按':'半按对焦'}}</button>
 <button v-if="has('cancelTouchAFPosition')" :disabled="busy" @click="act('cancelTouchAFPosition')">取消对焦</button>
 <button v-if="has('startMovieRec')&&has('actTakePicture')" :disabled="busy" @click="act('startMovieRec')">录像</button>
 </div>
@@ -253,8 +252,12 @@ button:active{transform:scale(.97)}
 </template>
 </template>
 <template v-if="panel==='params'">
-<div v-for="(option,k) in options" :key="k" class="row">{{allNames[k]}}<button class="pick" :disabled="busy||!option.enabled||option.values.length<2" @click="dropdown($event,k)">{{label(k,option.now)}}</button></div>
-<div v-if="ev" class="row">曝光补偿<span>{{evText}} EV {{has('setExposureCompensation')?'':'· 只读'}}</span></div>
+<div v-for="(option,k) in options" :key="k" class="row">{{allNames[k]}}<button class="pick" :disabled="busy||!option.enabled||option.values.length<2" @click="dropdown($event,k)">{{label(k,dialValue(k,option.now))}}</button></div>
+<div v-if="ev" class="row">曝光补偿<button class="pick" :disabled="busy||!has('setExposureCompensation')" @click="dropdown($event,'EV')">{{evText}} EV</button></div>
+<template v-if="usb&&options.FNumber">
+<div class="row">F{{options.FNumber.values[0]}} – F{{options.FNumber.values.at(-1)}}<button class="pick" :disabled="busy||!options.FNumber.enabled||!!usbTransfer" @click="act('detectRange')">{{busy&&op==='detectRange'?'检测中…':'检测光圈范围'}}</button></div>
+<p>换镜头后可重新检测。检测时会调节光圈并恢复原值，请保持连接，暂勿拍摄。</p>
+</template>
 <p v-if="inactiveParams.length">机身当前未开放</p>
 <div class="mutedParams"><small v-for="k in inactiveParams" :key="k">{{allNames[k]}}</small></div>
 <p>灰色选项表示当前模式无法切换。改变机身拨盘后可刷新参数。</p>
@@ -270,13 +273,13 @@ button:active{transform:scale(.97)}
 <div class="line extra">
 <button v-if="live" class="minor" :disabled="busy" @click="panel='';act('pause')">暂停取景</button>
 
-<button v-if="wide&&(focus||locked)" :disabled="busy" @click="act(locked?'release':'focus')">{{locked?'解除半按':'半按对焦'}}</button>
+<button v-if="wide&&(focus||locked)" :disabled="busy||!!usbTransfer||!!settingDial" @click="act(locked?'release':'focus')">{{locked?'解除半按':'半按对焦'}}</button>
 <button v-if="wide&&has('cancelTouchAFPosition')" :disabled="busy" @click="act('cancelTouchAFPosition')">取消点按对焦</button>
 <button v-if="wide&&has('startMovieRec')&&has('actTakePicture')" :disabled="busy" @click="act('startMovieRec')">录像</button>
 </div>
 <div v-if="has('actZoom')" class="line extra"><button :disabled="busy" @click="act('wide')">广角 W</button><button :disabled="busy" @click="act('tele')">长焦 T</button></div>
 <button class="minor" @click="panel='info'">设备与接口 ›</button>
-<p>双指放大取景画面，单指平移。{{has('setTouchAFPosition')?'点按画面对焦。':''}}峰值、斑马纹和直方图根据预览图估算，不影响相机照片。横屏可锁定控件。</p>
+<p>双指放大取景画面，单指平移。{{has('setTouchAFPosition')?'点按画面指定对焦点。':usb?'轻点按机身当前对焦区对焦。使用自由点时请在机身移动焦点，手机选点请切换 Wi-Fi。':''}}峰值、斑马纹和直方图根据预览图估算，不影响相机照片。横屏可锁定控件。</p>
 </template>
 <template v-if="panel==='info'">
 <p>SONY α7 II · {{program||'版本未知'}}<br>{{statusText}} {{battery}}<br>{{flashes?'闪光模式 · '+flashes:''}}</p>

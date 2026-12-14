@@ -8,7 +8,7 @@ function readStyle(){
    try{return {...defaults,...JSON.parse(Device.appearance())}}catch{return defaults}
 }
 const appearance={
- data:()=>({look:readStyle(),palettes,tab:'look',picking:false,wallError:'',
+ data:()=>({linkMode:'auto',wired:!!Device.usbPresent?.(),usb:false,look:readStyle(),palettes,tab:'look',picking:false,wallError:'',
    themes:[['dark','Dark','#111315','#303338','#ff875d'],['light','Light','#f5f6f8','#fff','#e45720'],['oled','OLED','#000','#171717','#ff9553'],['md','Material Design','#f9f8ff','#e5def9','#6750a4']],
    adjustments:[['opacity','不透明度',0,100,'%'],['brightness','亮度',20,160,'%'],['blur','模糊',0,24,' px']]
  }),
@@ -74,7 +74,7 @@ Vue.createApp({
  components:{
    CameraPower:{
      props:['level','percent'],
-     template:`<small class="power" :class="{low:percent!=null&&percent<=25}" :aria-label="'相机电量 '+(level||'未提供')"><i><b :style="{width:(percent||0)+'%'}"></b></i>{{level||'—'}}</small>`
+     template:`<small class="power" :class="{low:percent!=null&&percent<=25}" :aria-label="'相机电量 '+(level||'未提供')"><i><b :style="{transform:'scaleX('+(percent||0)/100+')'}"></b></i>{{level||'—'}}</small>`
    }
  },
  mixins:[photos,remote,appearance],
@@ -93,13 +93,19 @@ Vue.createApp({
          this.settings=false;this.pass=this.note='';this.mode='remote'
          this.waiting=true;this.status='正在连接 α7 II…'
          break
+       case 'usbAttached':
+         if(!this.ready&&!this.waiting){
+           this.home()
+           if(this.wired)this.select(false,true)
+         }
+         break
        case 'nfc':
-         if(!this.ready&&!this.waiting){this.home();this.select();if(this.settings)this.note='请先配置相机热点，保存后再碰一次'}
+         if(!this.ready&&!this.waiting){this.home();this.select(true);if(this.settings)this.note='请先配置相机热点，保存后再碰一次'}
          break
        case 'status':this.status=a[0];break
        case 'fail':this.clearRemote();this.resetPhotos();this.refresh();this.waiting=this.ready=this.busy=false;this.note=a[0];break
        case 'ready':
-         this.waiting=false;this.ready=true;this.pass='';this.saved=Device.saved();this.battery=''
+         this.waiting=false;this.ready=true;this.pass='';this.saved=Device.saved();this.battery='';this.usb=a[3]==='usb'
          this.mode=a[1];this.initializing=!!a[2];this.total=a[0];if(this.mode==='card'&&this.total)this.act('page');break
        case 'ev':this.ev=a[0];break
        case 'timer':this.timer=a[0];break
@@ -116,12 +122,12 @@ Vue.createApp({
          this.busy=false
          if(this.op==='page')this.pageError=!!this.note
          this.completed();this.$nextTick(this.loadNearEnd)
-         if(!this.note&&this.op==='focus')this.locked=true
+         if(!this.usb&&!this.note&&this.op==='focus')this.locked=true
          if(this.op==='release'||this.op==='shoot')this.locked=false
      }
    }
    setInterval(()=>{if(!document.hidden&&this.ready&&this.mode==='remote'&&!this.busy&&!this.settingDial)Device.poll()},2400)
-   this.refresh=()=>{this.online=Device.cameraWifi()}
+   this.refresh=()=>{this.online=Device.cameraWifi();this.wired=!!Device.usbPresent?.()}
    setInterval(()=>{if(!document.hidden&&!this.settings&&!this.ready&&!this.waiting)this.refresh()},3000)
    document.addEventListener('visibilitychange',this.refresh)
    window.addEventListener('focus',this.refresh)
@@ -162,8 +168,12 @@ Vue.createApp({
      this.note=Device.configure(this.ssid,this.pass,this.auto)
      if(!this.note)this.home()
    },
-   select(){
+   select(nfc=false,attached=false){
      this.refresh()
+     if(attached||!nfc&&(this.linkMode==='usb'||this.linkMode==='auto'&&this.wired)){
+       this.stop();this.mode='remote';this.waiting=true;this.status='正在连接 USB 相机…'
+       Device.joinUsb();return
+     }
      if(!this.online&&!this.saved){this.edit();return}
      if(!this.online&&!this.auto){this.note='请先在系统 Wi-Fi 中连接相机，或在设置中开启自动连接';return}
      this.stop();this.mode='remote';this.waiting=true;this.status='正在连接 α7 II…'
